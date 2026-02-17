@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="108" fill="#09090b"/>
+  <!-- Dumbbell icon -->
+  <g transform="translate(256,256)">
+    <!-- Left weight plate outer -->
+    <rect x="-190" y="-85" width="50" height="170" rx="12" fill="#fafafa"/>
+    <!-- Left weight plate inner -->
+    <rect x="-155" y="-60" width="30" height="120" rx="8" fill="#fafafa"/>
+    <!-- Bar -->
+    <rect x="-125" y="-12" width="250" height="24" rx="12" fill="#a1a1aa"/>
+    <!-- Right weight plate inner -->
+    <rect x="125" y="-60" width="30" height="120" rx="8" fill="#fafafa"/>
+    <!-- Right weight plate outer -->
+    <rect x="140" y="-85" width="50" height="170" rx="12" fill="#fafafa"/>
+  </g>
+  <!-- GF text -->
+  <text x="256" y="420" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="72" fill="#71717a">GF</text>
+</svg>
