@@ -206,6 +206,28 @@ export async function getTrainingDayById(
   return db.trainingDays.get(trainingDayId);
 }
 
+export async function searchExercises(query: string): Promise<Exercise[]> {
+  const lowerQuery = query.toLowerCase();
+  return db.exercises
+    .filter((e) => e.name.toLowerCase().includes(lowerQuery))
+    .toArray();
+}
+
+export async function createCustomExercise(
+  name: string,
+  muscleGroup: string
+): Promise<Exercise> {
+  const now = new Date().toISOString();
+  const exercise: Omit<Exercise, "id"> = {
+    name,
+    muscleGroup,
+    isCustom: true,
+    createdAt: now,
+  };
+  const id = (await db.exercises.add(exercise as Exercise)) as number;
+  return { ...exercise, id };
+}
+
 export async function getSessionWithDetails(sessionId: number): Promise<{
   session: WorkoutSession;
   dayName: string;
@@ -228,12 +250,7 @@ export async function getSessionWithDetails(sessionId: number): Promise<{
     const exerciseSets = sets.filter((s) => s.exerciseId === exerciseId);
     exercises.push({
       exercise,
-      programExercise: {
-        trainingDayId: session.trainingDayId,
-        exerciseId,
-        targetSets: exerciseSets.length,
-        exerciseOrder: 0,
-      },
+      targetSets: exerciseSets.length,
       sets: exerciseSets,
       lastSessionSets: [],
     });

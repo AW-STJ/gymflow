@@ -89,7 +89,8 @@ export type WeightUnit = "kg" | "lbs";
 
 export interface SessionExercise {
   exercise: Exercise;
-  programExercise: ProgramExercise;
+  programExercise?: ProgramExercise;
+  targetSets: number;
   sets: WorkoutSet[];
   lastSessionSets: WorkoutSet[];
 }

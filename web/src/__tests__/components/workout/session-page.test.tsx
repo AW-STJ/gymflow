@@ -71,13 +71,7 @@ const makeExercises = () => [
       isCustom: false,
       createdAt: "",
     },
-    programExercise: {
-      id: 1,
-      trainingDayId: 10,
-      exerciseId: 100,
-      targetSets: 2,
-      exerciseOrder: 0,
-    },
+    targetSets: 2,
     sets: [],
     lastSessionSets: [],
   },
@@ -89,13 +83,7 @@ const makeExercises = () => [
       isCustom: false,
       createdAt: "",
     },
-    programExercise: {
-      id: 2,
-      trainingDayId: 10,
-      exerciseId: 101,
-      targetSets: 2,
-      exerciseOrder: 1,
-    },
+    targetSets: 2,
     sets: [],
     lastSessionSets: [],
   },
@@ -138,7 +126,6 @@ describe("SessionPage", () => {
       sessionExercises: [],
       selectedExerciseIds: [],
       currentExerciseIndex: 0,
-      workoutFlowStep: "day",
       syncStatus: "synced",
     });
   });
@@ -157,39 +144,38 @@ describe("SessionPage", () => {
     expect(screen.getByText("1/2")).toBeInTheDocument();
   });
 
-  it("shows set entry form", () => {
+  it("shows set log table with active input row", () => {
     setUpStore();
     render(<SessionPage />);
 
-    expect(screen.getByText("Set 1 of 2")).toBeInTheDocument();
-    expect(screen.getByText("Log Set")).toBeInTheDocument();
+    // Should have log button for active row
+    expect(screen.getByLabelText("Log set")).toBeInTheDocument();
+    expect(screen.getByLabelText("Weight value")).toBeInTheDocument();
+    expect(screen.getByLabelText("Reps value")).toBeInTheDocument();
   });
 
-  it("Log Set saves and shows in completed list", async () => {
+  it("Log set saves and shows in table", async () => {
     const user = userEvent.setup();
     setUpStore();
     render(<SessionPage />);
 
-    await user.click(screen.getByText("Log Set"));
+    await user.click(screen.getByLabelText("Log set"));
 
     await waitFor(() => {
       expect(mockSaveWorkoutSet).toHaveBeenCalled();
-      expect(screen.getByText("Completed Sets")).toBeInTheDocument();
     });
   });
 
-  it("shows Next Exercise after all target sets are logged", async () => {
+  it("shows Next Exercise button after logging a set", async () => {
     const user = userEvent.setup();
     setUpStore();
     render(<SessionPage />);
 
-    // Log 2 sets (target is 2)
-    await user.click(screen.getByText("Log Set"));
-    await waitFor(() => {
-      expect(screen.getByText("Set 2 of 2")).toBeInTheDocument();
-    });
+    // No Next Exercise button before logging
+    expect(screen.queryByText("Next Exercise")).not.toBeInTheDocument();
 
-    await user.click(screen.getByText("Log Set"));
+    await user.click(screen.getByLabelText("Log set"));
+
     await waitFor(() => {
       expect(screen.getByText("Next Exercise")).toBeInTheDocument();
     });
@@ -200,13 +186,9 @@ describe("SessionPage", () => {
     setUpStore();
     render(<SessionPage />);
 
-    // Log 2 sets
-    await user.click(screen.getByText("Log Set"));
-    await waitFor(() => {
-      expect(screen.getByText("Set 2 of 2")).toBeInTheDocument();
-    });
+    // Log a set
+    await user.click(screen.getByLabelText("Log set"));
 
-    await user.click(screen.getByText("Log Set"));
     await waitFor(() => {
       expect(screen.getByText("Next Exercise")).toBeInTheDocument();
     });
@@ -223,23 +205,15 @@ describe("SessionPage", () => {
     setUpStore();
     render(<SessionPage />);
 
-    // Log 2 sets for first exercise
-    await user.click(screen.getByText("Log Set"));
-    await waitFor(() => {
-      expect(screen.getByText("Set 2 of 2")).toBeInTheDocument();
-    });
-    await user.click(screen.getByText("Log Set"));
+    // Log a set for first exercise
+    await user.click(screen.getByLabelText("Log set"));
     await waitFor(() => {
       expect(screen.getByText("Next Exercise")).toBeInTheDocument();
     });
     await user.click(screen.getByText("Next Exercise"));
 
-    // Log 2 sets for second exercise
-    await user.click(screen.getByText("Log Set"));
-    await waitFor(() => {
-      expect(screen.getByText("Set 2 of 2")).toBeInTheDocument();
-    });
-    await user.click(screen.getByText("Log Set"));
+    // Log a set for second exercise
+    await user.click(screen.getByLabelText("Log set"));
     await waitFor(() => {
       expect(screen.getByText("Finish Workout")).toBeInTheDocument();
     });
@@ -254,9 +228,22 @@ describe("SessionPage", () => {
     setUpStore();
     render(<SessionPage />);
 
-    // Use Finish Early to get to summary quickly
-    await user.click(screen.getByText("Finish Early"));
+    // Log a set to enable navigation
+    await user.click(screen.getByLabelText("Log set"));
+    await waitFor(() => {
+      expect(screen.getByText("Next Exercise")).toBeInTheDocument();
+    });
 
+    // Go to second exercise
+    await user.click(screen.getByText("Next Exercise"));
+
+    // Log a set for second exercise
+    await user.click(screen.getByLabelText("Log set"));
+    await waitFor(() => {
+      expect(screen.getByText("Finish Workout")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByText("Finish Workout"));
     expect(screen.getByText("Workout Complete")).toBeInTheDocument();
 
     await user.click(screen.getByText("Done"));
@@ -272,17 +259,16 @@ describe("SessionPage", () => {
     setUpStore();
     render(<SessionPage />);
 
-    await user.click(screen.getByText("Log Set"));
+    await user.click(screen.getByLabelText("Log set"));
 
     await waitFor(() => {
-      expect(screen.getByText("Completed Sets")).toBeInTheDocument();
+      expect(screen.getByLabelText("Delete set 1")).toBeInTheDocument();
     });
 
     await user.click(screen.getByLabelText("Delete set 1"));
 
     await waitFor(() => {
       expect(mockDeleteWorkoutSet).toHaveBeenCalledWith(1);
-      expect(screen.queryByText("Completed Sets")).not.toBeInTheDocument();
     });
   });
 });

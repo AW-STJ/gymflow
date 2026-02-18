@@ -10,8 +10,6 @@ import type {
   SyncStatus,
 } from "@/types";
 
-type WorkoutFlowStep = "day" | "exercises";
-
 interface WorkoutState {
   // Active session
   activeSession: WorkoutSession | null;
@@ -19,7 +17,6 @@ interface WorkoutState {
   sessionExercises: SessionExercise[];
   selectedExerciseIds: number[];
   currentExerciseIndex: number;
-  workoutFlowStep: WorkoutFlowStep;
 
   // Sync
   syncStatus: SyncStatus;
@@ -31,7 +28,6 @@ interface WorkoutState {
   setSelectedExerciseIds: (ids: number[]) => void;
   toggleExerciseId: (id: number) => void;
   setCurrentExerciseIndex: (index: number) => void;
-  setWorkoutFlowStep: (step: WorkoutFlowStep) => void;
   addSetToExercise: (exerciseIndex: number, set: WorkoutSet) => void;
   removeSetFromExercise: (exerciseIndex: number, setId: number) => void;
   setLastSessionSets: (exerciseIndex: number, sets: WorkoutSet[]) => void;
@@ -47,7 +43,6 @@ export const useWorkoutStore = create<WorkoutState>()(
       sessionExercises: [],
       selectedExerciseIds: [],
       currentExerciseIndex: 0,
-      workoutFlowStep: "day" as WorkoutFlowStep,
       syncStatus: "synced" as SyncStatus,
 
       setActiveSession: (session) => set({ activeSession: session }),
@@ -65,7 +60,6 @@ export const useWorkoutStore = create<WorkoutState>()(
       },
       setCurrentExerciseIndex: (index) =>
         set({ currentExerciseIndex: index }),
-      setWorkoutFlowStep: (step) => set({ workoutFlowStep: step }),
       addSetToExercise: (exerciseIndex, workoutSet) => {
         const exercises = [...get().sessionExercises];
         if (exercises[exerciseIndex]) {
@@ -104,7 +98,6 @@ export const useWorkoutStore = create<WorkoutState>()(
           sessionExercises: [],
           selectedExerciseIds: [],
           currentExerciseIndex: 0,
-          workoutFlowStep: "day" as WorkoutFlowStep,
         }),
     }),
     {

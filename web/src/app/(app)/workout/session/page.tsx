@@ -6,8 +6,7 @@ import { useWorkoutStore } from "@/stores/workout-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { Button } from "@/components/ui/button";
 import { ExerciseHeader } from "@/components/workout/exercise-header";
-import { SetEntry } from "@/components/workout/set-entry";
-import { SetList } from "@/components/workout/set-list";
+import { SetLogTable } from "@/components/workout/set-log-table";
 import { SessionSummary } from "@/components/workout/session-summary";
 import {
   getLastSessionSets,
@@ -44,6 +43,7 @@ export default function SessionPage() {
   const reset = useWorkoutStore((s) => s.reset);
 
   const weightUnit = useSettingsStore((s) => s.weightUnit);
+  const weightIncrement = useSettingsStore((s) => s.weightIncrement);
   const autoSync = useSettingsStore((s) => s.autoSync);
   const connectedSheetId = useSettingsStore((s) => s.connectedSheetId);
   const setSyncStatus = useWorkoutStore((s) => s.setSyncStatus);
@@ -82,24 +82,6 @@ export default function SessionPage() {
   const currentExercise = sessionExercises[currentExerciseIndex];
   const isLastExercise = currentExerciseIndex >= sessionExercises.length - 1;
 
-  const getDefaultWeight = useCallback((): number => {
-    if (!currentExercise) return 0;
-    const currentSetNumber = currentExercise.sets.length;
-    const lastSets = currentExercise.lastSessionSets;
-    if (lastSets.length === 0) return 0;
-    const idx = Math.min(currentSetNumber, lastSets.length - 1);
-    return lastSets[idx].weightKg;
-  }, [currentExercise]);
-
-  const getDefaultReps = useCallback((): number => {
-    if (!currentExercise) return 10;
-    const currentSetNumber = currentExercise.sets.length;
-    const lastSets = currentExercise.lastSessionSets;
-    if (lastSets.length === 0) return 10;
-    const idx = Math.min(currentSetNumber, lastSets.length - 1);
-    return lastSets[idx].reps;
-  }, [currentExercise]);
-
   const handleLogSet = useCallback(
     async (weightKg: number, reps: number) => {
       if (!activeSession?.id || !currentExercise) return;
@@ -135,10 +117,6 @@ export default function SessionPage() {
       setCurrentExerciseIndex(currentExerciseIndex + 1);
     }
   }, [isLastExercise, currentExerciseIndex, setCurrentExerciseIndex]);
-
-  const handleFinishSession = useCallback(() => {
-    setShowSummary(true);
-  }, []);
 
   const handleDone = useCallback(async () => {
     if (activeSession?.id) {
@@ -184,11 +162,10 @@ export default function SessionPage() {
 
   if (!currentExercise) return null;
 
-  const allTargetSetsDone =
-    currentExercise.sets.length >= currentExercise.programExercise.targetSets;
+  const hasLoggedSets = currentExercise.sets.length >= 1;
 
   return (
-    <div className="mx-auto max-w-lg px-4 pt-6">
+    <div className="mx-auto max-w-lg px-4 pt-6 pb-24">
       <header className="mb-2">
         <h1 className="text-lg font-semibold text-muted-foreground">
           {selectedDay?.dayName ?? "Workout"}
@@ -200,46 +177,28 @@ export default function SessionPage() {
         muscleGroup={currentExercise.exercise.muscleGroup}
         exerciseIndex={currentExerciseIndex}
         totalExercises={sessionExercises.length}
-        lastSessionSets={currentExercise.lastSessionSets}
-        weightUnit={weightUnit}
       />
 
-      <div className="space-y-6">
-        <SetList
-          sets={currentExercise.sets}
-          weightUnit={weightUnit}
-          onDelete={handleDeleteSet}
-        />
+      <SetLogTable
+        sets={currentExercise.sets}
+        lastSessionSets={currentExercise.lastSessionSets}
+        targetSets={currentExercise.targetSets}
+        weightUnit={weightUnit}
+        weightIncrement={weightIncrement}
+        onLogSet={handleLogSet}
+        onDeleteSet={handleDeleteSet}
+      />
 
-        {!allTargetSetsDone && (
-          <SetEntry
-            setNumber={currentExercise.sets.length + 1}
-            targetSets={currentExercise.programExercise.targetSets}
-            defaultWeight={getDefaultWeight()}
-            defaultReps={getDefaultReps()}
-            onLogSet={handleLogSet}
-          />
-        )}
-
-        {allTargetSetsDone && (
+      {hasLoggedSets && (
+        <div className="mt-6">
           <Button
             className="h-14 w-full text-lg"
             onClick={handleNextExercise}
           >
             {isLastExercise ? "Finish Workout" : "Next Exercise"}
           </Button>
-        )}
-
-        {!allTargetSetsDone && (
-          <Button
-            variant="outline"
-            className="w-full"
-            onClick={handleFinishSession}
-          >
-            Finish Early
-          </Button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
