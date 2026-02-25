@@ -58,6 +58,7 @@ export interface WorkoutSet {
   setNumber: number;
   weightKg: number;
   reps: number;
+  isWarmup?: boolean;
   equipmentVariation?: string;
   rpe?: number;
   timestamp: string;

@@ -1,14 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { useSettingsStore } from "@/stores/settings-store";
-import { getCompletedSessions, getTrainingDayById } from "@/lib/db/queries";
+import { useWorkoutStore } from "@/stores/workout-store";
+import {
+  getCompletedSessions,
+  getTrainingDayById,
+  getSessionExercisesForEdit,
+} from "@/lib/db/queries";
 import { SessionDetail } from "./session-detail";
-import type { WorkoutSession, TrainingDay } from "@/types";
+import type { WorkoutSession } from "@/types";
 import { useEffect } from "react";
 
 function formatDate(dateStr: string): string {
@@ -20,7 +26,13 @@ function formatDate(dateStr: string): string {
   });
 }
 
-function SessionCard({ session }: { session: WorkoutSession }) {
+function SessionCard({
+  session,
+  onEdit,
+}: {
+  session: WorkoutSession;
+  onEdit: (sessionId: number) => void;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [dayName, setDayName] = useState<string>("");
   const weightUnit = useSettingsStore((s) => s.weightUnit);
@@ -65,6 +77,7 @@ function SessionCard({ session }: { session: WorkoutSession }) {
           weightUnit={weightUnit}
           startTime={session.startTime}
           endTime={session.endTime}
+          onEdit={onEdit}
         />
       </CardContent>
     </Card>
@@ -72,7 +85,22 @@ function SessionCard({ session }: { session: WorkoutSession }) {
 }
 
 export function HistoryList() {
+  const router = useRouter();
+  const setEditMode = useWorkoutStore((s) => s.setEditMode);
+
   const sessions = useLiveQuery(() => getCompletedSessions());
+
+  const handleEditSession = async (sessionId: number) => {
+    const session = sessions?.find((s) => s.id === sessionId);
+    if (!session) return;
+
+    const exercises = await getSessionExercisesForEdit(
+      sessionId,
+      session.programId
+    );
+    setEditMode(sessionId, session, exercises);
+    router.push("/workout/session");
+  };
 
   if (sessions === undefined) {
     return (
@@ -96,7 +124,11 @@ export function HistoryList() {
   return (
     <div className="space-y-3">
       {sessions.map((session) => (
-        <SessionCard key={session.id} session={session} />
+        <SessionCard
+          key={session.id}
+          session={session}
+          onEdit={handleEditSession}
+        />
       ))}
     </div>
   );

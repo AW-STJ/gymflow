@@ -36,6 +36,7 @@ export default function WorkoutPage() {
     setActiveSession,
     setSessionExercises,
     setSelectedExerciseIds,
+    setExpandedExerciseIndex,
     toggleExerciseId,
     reset,
   } = useWorkoutStore();
@@ -117,6 +118,7 @@ export default function WorkoutPage() {
 
     setActiveSession(session);
     setSessionExercises([...programSessionExercises, ...customSessionExercises]);
+    setExpandedExerciseIndex(0);
     router.push("/workout/session");
   };
 

@@ -13,6 +13,8 @@ interface SetLogTableProps {
   weightIncrement: number;
   onLogSet: (weightKg: number, reps: number) => void;
   onDeleteSet: (setId: number) => void;
+  onUpdateSet?: (setId: number, changes: { weightKg?: number; reps?: number }) => void;
+  isEditMode?: boolean;
 }
 
 function kgToDisplay(kg: number, unit: WeightUnit): number {
@@ -44,18 +46,24 @@ export function SetLogTable({
   weightIncrement,
   onLogSet,
   onDeleteSet,
+  onUpdateSet,
+  isEditMode,
 }: SetLogTableProps) {
   const displayIncrement =
     weightUnit === "lbs"
       ? Math.round(weightIncrement * 2.20462)
       : weightIncrement;
 
-  // Determine pre-fill: from last logged set in current session, else from lastSessionSets[0], else 0/10
+  // Row 0 is always the warm-up set
+  const isWarmupRow = (i: number) => i === 0;
+
+  // Determine pre-fill: warm-up row defaults to 0/0; work sets use last logged or last session
   const lastLoggedSet = sets.length > 0 ? sets[sets.length - 1] : null;
   const fallbackSet = lastSessionSets.length > 0 ? lastSessionSets[0] : null;
 
-  const prefillWeightKg = lastLoggedSet?.weightKg ?? fallbackSet?.weightKg ?? 0;
-  const prefillReps = lastLoggedSet?.reps ?? fallbackSet?.reps ?? 10;
+  const isWarmupActive = sets.length === 0; // active row is the warm-up
+  const prefillWeightKg = isWarmupActive ? 0 : (lastLoggedSet?.weightKg ?? fallbackSet?.weightKg ?? 0);
+  const prefillReps = isWarmupActive ? 0 : (lastLoggedSet?.reps ?? fallbackSet?.reps ?? 10);
 
   const [displayWeight, setDisplayWeight] = useState(
     kgToDisplay(prefillWeightKg, weightUnit)
@@ -69,14 +77,21 @@ export function SetLogTable({
     setPrevSetsLength(sets.length);
     if (sets.length > 0) {
       const latest = sets[sets.length - 1];
-      setDisplayWeight(kgToDisplay(latest.weightKg, weightUnit));
-      setReps(latest.reps);
+      // After warm-up (first set), pre-fill from last session instead of warm-up values
+      if (sets.length === 1 && latest.isWarmup && fallbackSet) {
+        setDisplayWeight(kgToDisplay(fallbackSet.weightKg, weightUnit));
+        setReps(fallbackSet.reps);
+      } else {
+        setDisplayWeight(kgToDisplay(latest.weightKg, weightUnit));
+        setReps(latest.reps);
+      }
     }
   }
 
+  // +1 for warm-up row at position 0
   const rowCount = Math.max(
-    targetSets,
-    lastSessionSets.length,
+    targetSets + 1,
+    lastSessionSets.length + 1,
     sets.length + 1
   ) + extraRows;
 
@@ -86,7 +101,7 @@ export function SetLogTable({
   };
 
   const handleAddSet = () => {
-    const currentMin = Math.max(targetSets, lastSessionSets.length, sets.length + 1);
+    const currentMin = Math.max(targetSets + 1, lastSessionSets.length + 1, sets.length + 1);
     const currentTotal = currentMin + extraRows;
     if (sets.length >= currentTotal) {
       setExtraRows((e) => e + 1);
@@ -111,10 +126,12 @@ export function SetLogTable({
 
       {/* Rows */}
       {Array.from({ length: rowCount }, (_, i) => {
-        const setNumber = i + 1;
+        const isWarmup = isWarmupRow(i);
         const loggedSet = sets[i];
-        const lastSet = lastSessionSets[i];
+        // Last session sets align with work rows (i >= 1), so offset by 1
+        const lastSet = isWarmup ? undefined : lastSessionSets[i - 1];
         const isActiveRow = i === activeRowIndex;
+        const rowLabel = isWarmup ? "W" : String(i);
 
         return (
           <div
@@ -124,22 +141,51 @@ export function SetLogTable({
             }`}
           >
             {/* Set number */}
-            <span className="text-sm font-medium text-muted-foreground">
-              {setNumber}
+            <span className={`text-sm font-medium ${isWarmup ? "text-amber-500" : "text-muted-foreground"}`}>
+              {rowLabel}
             </span>
 
             {/* Last session column */}
             <span className="text-sm text-muted-foreground">
               {lastSet
                 ? `${formatWeight(lastSet.weightKg, weightUnit)} x ${lastSet.reps}`
-                : "--"}
+                : isWarmup ? "Warm-up" : "--"}
             </span>
 
             {/* This session column */}
             {loggedSet ? (
-              <span className="text-sm font-medium">
-                {formatWeight(loggedSet.weightKg, weightUnit)} x {loggedSet.reps}
-              </span>
+              isEditMode && onUpdateSet && loggedSet.id !== undefined ? (
+                <button
+                  type="button"
+                  className="text-left text-sm font-medium underline decoration-dashed underline-offset-2"
+                  onClick={() => {
+                    const val = prompt(
+                      "Edit set (weight x reps):",
+                      `${kgToDisplay(loggedSet.weightKg, weightUnit)} x ${loggedSet.reps}`
+                    );
+                    if (val !== null) {
+                      const parts = val.split("x").map((s) => s.trim());
+                      if (parts.length === 2) {
+                        const w = parseFloat(parts[0]);
+                        const r = parseInt(parts[1], 10);
+                        if (!isNaN(w) && !isNaN(r) && w >= 0 && r >= 0) {
+                          onUpdateSet(loggedSet.id!, {
+                            weightKg: displayToKg(w, weightUnit),
+                            reps: r,
+                          });
+                        }
+                      }
+                    }
+                  }}
+                  aria-label={`Edit set ${rowLabel}`}
+                >
+                  {formatWeight(loggedSet.weightKg, weightUnit)} x {loggedSet.reps}
+                </button>
+              ) : (
+                <span className="text-sm font-medium">
+                  {formatWeight(loggedSet.weightKg, weightUnit)} x {loggedSet.reps}
+                </span>
+              )
             ) : isActiveRow ? (
               <div className="flex items-center gap-1">
                 <div className="flex items-center gap-0.5">
@@ -186,7 +232,7 @@ export function SetLogTable({
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7"
-                    onClick={() => setReps((r) => Math.max(1, r - 1))}
+                    onClick={() => setReps((r) => Math.max(0, r - 1))}
                     aria-label="Decrease reps"
                   >
                     <MinusIcon className="h-3 w-3" />
@@ -221,7 +267,7 @@ export function SetLogTable({
                 onClick={() =>
                   loggedSet.id !== undefined && onDeleteSet(loggedSet.id)
                 }
-                aria-label={`Delete set ${setNumber}`}
+                aria-label={`Delete set ${rowLabel}`}
               >
                 <XIcon className="h-3.5 w-3.5" />
               </Button>

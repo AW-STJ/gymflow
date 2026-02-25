@@ -2,6 +2,7 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { getSetsForSession, getExerciseById } from "@/lib/db/queries";
+import { Button } from "@/components/ui/button";
 import type { WeightUnit, WorkoutSet, Exercise } from "@/types";
 import { useEffect, useState } from "react";
 
@@ -25,6 +26,7 @@ interface SessionDetailProps {
   weightUnit: WeightUnit;
   startTime?: string;
   endTime?: string;
+  onEdit?: (sessionId: number) => void;
 }
 
 export function SessionDetail({
@@ -33,6 +35,7 @@ export function SessionDetail({
   weightUnit,
   startTime,
   endTime,
+  onEdit,
 }: SessionDetailProps) {
   const [exerciseGroups, setExerciseGroups] = useState<ExerciseGroup[]>([]);
 
@@ -95,11 +98,21 @@ export function SessionDetail({
         </div>
       ))}
 
-      <div className="flex gap-4 border-t pt-2 text-xs text-muted-foreground">
+      <div className="flex items-center gap-4 border-t pt-2 text-xs text-muted-foreground">
         {duration !== null && <span>{duration} min</span>}
         <span>
           {formatWeight(totalVolume, weightUnit)} {weightUnit} total volume
         </span>
+        {onEdit && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-auto"
+            onClick={() => onEdit(sessionId)}
+          >
+            Edit
+          </Button>
+        )}
       </div>
     </div>
   );

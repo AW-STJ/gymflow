@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-02-18
 **Current Phase:** Phase 1 — MVP Complete + UX Redesign
-**Build Status:** Passing (136 tests, type-check clean, production build OK)
+**Build Status:** Passing (140 tests, type-check clean, production build OK)
 
 ---
 
@@ -41,15 +41,20 @@
 - [x] Program import UI (`src/components/settings/program-import.tsx`) — multi-step bottom drawer: tab selection -> preview -> import -> done
 - [x] Import trigger in sheets-connection card: "Import Program" / "Re-import Program" button
 
-### Workout Session Flow (Redesigned)
-- [x] Dexie query helpers (`src/lib/db/queries.ts`) — getActiveProgram, getTrainingDaysForProgram, getExercisesForDay, suggestNextDay, getActiveSession, createWorkoutSession, searchExercises, createCustomExercise
-- [x] Workout store: persist middleware, selectedExerciseIds, toggleExerciseId actions (removed workoutFlowStep)
+### Workout Session Flow (Redesigned — Hub-and-Spoke)
+- [x] Dexie query helpers (`src/lib/db/queries.ts`) — getActiveProgram, getTrainingDaysForProgram, getExercisesForDay, suggestNextDay, getActiveSession, createWorkoutSession, searchExercises (name + muscle group), createCustomExercise, updateWorkoutSet, getSessionExercisesForEdit
+- [x] Workout store: persist middleware with partialize, expandedExerciseIndex (accordion), isEditMode, editingSessionId, addExerciseToSession, updateSetInExercise, setEditMode actions
 - [x] Day selector component with "Suggested" highlight + "Other Days" section
 - [x] Exercise selector: grouped by muscle group, no selection limit, custom exercise search/create, selection counter
 - [x] No-program prompt + resume prompt components
 - [x] Home page: date-centric hero, suggested day "Start [DAY NAME]" button, conditional resume/no-program
-- [x] Workout page (`/workout`) — auto-picks suggested day, skips day selector, "Change" button opens Sheet dialog
-- [x] Session page (`/workout/session`) — SetLogTable with side-by-side last-session comparison, "Next Exercise" after 1+ set logged
+- [x] Workout page (`/workout`) — auto-picks suggested day, skips day selector, "Change" button opens Sheet dialog, auto-expands first exercise
+- [x] Session page (`/workout/session`) — **hub-and-spoke accordion**: all exercises visible as collapsible cards, free navigation between exercises, "Add Exercise" mid-session via bottom sheet, "Finish Workout" shows summary when any set logged
+- [x] ExerciseAccordionCard component — collapsible card with exercise name, muscle group, set progress badge, inline SetLogTable
+- [x] AddExerciseSheet component — bottom sheet wrapping ExerciseSelector for mid-session exercise adding
+- [x] SessionSummary — tappable exercise cards to jump back to hub with that exercise expanded
+- [x] History editing — Edit button in session detail, loads session into edit mode, navigates to session page
+- [x] SetLogTable edit mode — tappable logged sets to edit weight/reps in-place
 
 ### Set Logging + Data Persistence
 - [x] Dexie query helpers: getLastSessionSets, saveWorkoutSet, completeWorkoutSession, deleteWorkoutSet
@@ -98,6 +103,8 @@
 
 ## Post-MVP Backlog
 
+- [ ] **Centralised exercise library** — exercises stored in a shared source (e.g. Sheets tab or remote DB) so any user can access the full catalogue
+- [ ] **Exercise normalisation** — identify main/canonical exercises (which may be called different names) and their variants, to deduplicate and improve search/tracking
 - [ ] Offline support — service worker caches API responses, queue processes when back online
 - [ ] Progress charts (Recharts) — volume over time, weight progression per exercise
 - [ ] Program management — create/edit programs directly in-app
@@ -162,7 +169,7 @@
     │   │   ├── layout.tsx              # Root layout
     │   │   ├── globals.css             # Tailwind + shadcn theme
     │   │   └── sw.ts                   # Service worker
-    │   ├── __tests__/                  # 136 passing tests
+    │   ├── __tests__/                  # 140 passing tests
     │   │   ├── setup.ts
     │   │   ├── stores/settings-store.test.ts
     │   │   ├── lib/
@@ -184,11 +191,13 @@
     │   │   ├── workout/
     │   │   │   ├── day-selector.tsx
     │   │   │   ├── exercise-selector.tsx  # No limit, custom exercise search/create
-    │   │   │   ├── exercise-header.tsx    # Name, muscle group, progress badge
-    │   │   │   ├── set-log-table.tsx      # Side-by-side last/current session table
-    │   │   │   ├── session-summary.tsx
-    │   │   │   ├── history-list.tsx      # Session cards with expand
-    │   │   │   ├── session-detail.tsx    # Inline set detail view
+    │   │   │   ├── exercise-header.tsx    # Name, muscle group, progress badge (legacy)
+    │   │   │   ├── exercise-accordion-card.tsx  # Collapsible card for hub layout
+    │   │   │   ├── add-exercise-sheet.tsx  # Bottom sheet for mid-session exercise adding
+    │   │   │   ├── set-log-table.tsx      # Side-by-side last/current session table (+ edit mode)
+    │   │   │   ├── session-summary.tsx    # Summary with tappable exercise cards
+    │   │   │   ├── history-list.tsx      # Session cards with expand + edit navigation
+    │   │   │   ├── session-detail.tsx    # Inline set detail view + edit button
     │   │   │   ├── resume-prompt.tsx
     │   │   │   └── no-program-prompt.tsx
     │   │   ├── sheets-status-card.tsx    # Sync status icons

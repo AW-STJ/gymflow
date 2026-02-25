@@ -5,16 +5,21 @@ import { useRouter } from "next/navigation";
 import { useWorkoutStore } from "@/stores/workout-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { Button } from "@/components/ui/button";
-import { ExerciseHeader } from "@/components/workout/exercise-header";
-import { SetLogTable } from "@/components/workout/set-log-table";
+import { ExerciseAccordionCard } from "@/components/workout/exercise-accordion-card";
+import { AddExerciseSheet } from "@/components/workout/add-exercise-sheet";
 import { SessionSummary } from "@/components/workout/session-summary";
 import {
   getLastSessionSets,
   saveWorkoutSet,
   completeWorkoutSession,
   deleteWorkoutSet,
+  updateWorkoutSet,
+  getExercisesForDay,
 } from "@/lib/db/queries";
 import { syncSessionToSheets } from "@/lib/sync/session-sync";
+import { PlusIcon } from "lucide-react";
+import type { SessionExercise } from "@/types";
+import type { DayExercise } from "@/lib/db/queries";
 
 function formatDuration(startTime: string): string {
   const start = new Date(startTime).getTime();
@@ -31,15 +36,22 @@ export default function SessionPage() {
   const activeSession = useWorkoutStore((s) => s.activeSession);
   const selectedDay = useWorkoutStore((s) => s.selectedDay);
   const sessionExercises = useWorkoutStore((s) => s.sessionExercises);
-  const currentExerciseIndex = useWorkoutStore((s) => s.currentExerciseIndex);
-  const setCurrentExerciseIndex = useWorkoutStore(
-    (s) => s.setCurrentExerciseIndex
+  const expandedExerciseIndex = useWorkoutStore(
+    (s) => s.expandedExerciseIndex
+  );
+  const setExpandedExerciseIndex = useWorkoutStore(
+    (s) => s.setExpandedExerciseIndex
   );
   const addSetToExercise = useWorkoutStore((s) => s.addSetToExercise);
   const removeSetFromExercise = useWorkoutStore(
     (s) => s.removeSetFromExercise
   );
+  const updateSetInExercise = useWorkoutStore((s) => s.updateSetInExercise);
   const setLastSessionSets = useWorkoutStore((s) => s.setLastSessionSets);
+  const addExerciseToSession = useWorkoutStore(
+    (s) => s.addExerciseToSession
+  );
+  const isEditMode = useWorkoutStore((s) => s.isEditMode);
   const reset = useWorkoutStore((s) => s.reset);
 
   const weightUnit = useSettingsStore((s) => s.weightUnit);
@@ -50,6 +62,8 @@ export default function SessionPage() {
 
   const [showSummary, setShowSummary] = useState(false);
   const [lastSetsLoaded, setLastSetsLoaded] = useState(false);
+  const [addSheetOpen, setAddSheetOpen] = useState(false);
+  const [dayExercises, setDayExercises] = useState<DayExercise[]>([]);
 
   // Redirect if no active session
   useEffect(() => {
@@ -58,9 +72,16 @@ export default function SessionPage() {
     }
   }, [activeSession, router]);
 
+  // Load day exercises for Add Exercise sheet
+  useEffect(() => {
+    if (!selectedDay?.id) return;
+    getExercisesForDay(selectedDay.id).then(setDayExercises);
+  }, [selectedDay?.id]);
+
   // Load last session sets for each exercise
   useEffect(() => {
-    if (!activeSession || lastSetsLoaded || sessionExercises.length === 0) return;
+    if (!activeSession || lastSetsLoaded || sessionExercises.length === 0)
+      return;
 
     async function loadLastSets() {
       for (let i = 0; i < sessionExercises.length; i++) {
@@ -77,49 +98,92 @@ export default function SessionPage() {
     }
 
     loadLastSets();
-  }, [activeSession, sessionExercises.length, lastSetsLoaded, setLastSessionSets]);
-
-  const currentExercise = sessionExercises[currentExerciseIndex];
-  const isLastExercise = currentExerciseIndex >= sessionExercises.length - 1;
+  }, [
+    activeSession,
+    sessionExercises.length,
+    lastSetsLoaded,
+    setLastSessionSets,
+  ]);
 
   const handleLogSet = useCallback(
-    async (weightKg: number, reps: number) => {
-      if (!activeSession?.id || !currentExercise) return;
+    (exerciseIndex: number) => async (weightKg: number, reps: number) => {
+      const se = sessionExercises[exerciseIndex];
+      if (!activeSession?.id || !se) return;
 
-      const setNumber = currentExercise.sets.length + 1;
+      const setNumber = se.sets.length + 1;
+      const isWarmup = setNumber === 1;
       const saved = await saveWorkoutSet({
         workoutSessionId: activeSession.id,
-        exerciseId: currentExercise.exercise.id!,
+        exerciseId: se.exercise.id!,
         setNumber,
         weightKg,
         reps,
+        isWarmup,
         timestamp: new Date().toISOString(),
         syncedToSheets: false,
       });
 
-      addSetToExercise(currentExerciseIndex, saved);
+      addSetToExercise(exerciseIndex, saved);
     },
-    [activeSession, currentExercise, currentExerciseIndex, addSetToExercise]
+    [activeSession, sessionExercises, addSetToExercise]
   );
 
   const handleDeleteSet = useCallback(
-    async (setId: number) => {
+    (exerciseIndex: number) => async (setId: number) => {
       await deleteWorkoutSet(setId);
-      removeSetFromExercise(currentExerciseIndex, setId);
+      removeSetFromExercise(exerciseIndex, setId);
     },
-    [currentExerciseIndex, removeSetFromExercise]
+    [removeSetFromExercise]
   );
 
-  const handleNextExercise = useCallback(() => {
-    if (isLastExercise) {
-      setShowSummary(true);
-    } else {
-      setCurrentExerciseIndex(currentExerciseIndex + 1);
-    }
-  }, [isLastExercise, currentExerciseIndex, setCurrentExerciseIndex]);
+  const handleUpdateSet = useCallback(
+    (exerciseIndex: number) =>
+      async (setId: number, changes: { weightKg?: number; reps?: number }) => {
+        await updateWorkoutSet(setId, changes);
+        updateSetInExercise(exerciseIndex, setId, changes);
+      },
+    [updateSetInExercise]
+  );
+
+  const handleToggleExercise = useCallback(
+    (index: number) => {
+      setExpandedExerciseIndex(
+        expandedExerciseIndex === index ? null : index
+      );
+    },
+    [expandedExerciseIndex, setExpandedExerciseIndex]
+  );
+
+  const handleAddExercises = useCallback(
+    (newExercises: SessionExercise[]) => {
+      for (const se of newExercises) {
+        addExerciseToSession(se);
+      }
+    },
+    [addExerciseToSession]
+  );
+
+  const handleFinishWorkout = useCallback(() => {
+    setShowSummary(true);
+  }, []);
+
+  const handleEditFromSummary = useCallback(
+    (exerciseIndex: number) => {
+      setShowSummary(false);
+      setExpandedExerciseIndex(exerciseIndex);
+    },
+    [setExpandedExerciseIndex]
+  );
 
   const handleDone = useCallback(async () => {
     if (activeSession?.id) {
+      if (isEditMode) {
+        // Edit mode: session already completed, just exit
+        reset();
+        router.push("/history");
+        return;
+      }
+
       await completeWorkoutSession(activeSession.id);
 
       // Fire-and-forget sync if auto-sync is enabled
@@ -138,12 +202,39 @@ export default function SessionPage() {
     }
     reset();
     router.push("/");
-  }, [activeSession, reset, router, autoSync, connectedSheetId, setSyncStatus, selectedDay, sessionExercises, weightUnit]);
+  }, [
+    activeSession,
+    isEditMode,
+    reset,
+    router,
+    autoSync,
+    connectedSheetId,
+    setSyncStatus,
+    selectedDay,
+    sessionExercises,
+    weightUnit,
+  ]);
+
+  const handleBackToHub = useCallback(() => {
+    setShowSummary(false);
+  }, []);
 
   const duration = useMemo(() => {
     if (!activeSession?.startTime) return "0 min";
     return formatDuration(activeSession.startTime);
   }, [activeSession?.startTime]);
+
+  const hasAnySets = sessionExercises.some((se) => se.sets.length > 0);
+
+  const existingExerciseIds = useMemo(
+    () =>
+      new Set(
+        sessionExercises
+          .map((se) => se.exercise.id)
+          .filter((id): id is number => id !== undefined)
+      ),
+    [sessionExercises]
+  );
 
   if (!activeSession) return null;
 
@@ -155,50 +246,71 @@ export default function SessionPage() {
           weightUnit={weightUnit}
           duration={duration}
           onDone={handleDone}
+          onLogMore={handleBackToHub}
+          onEditExercise={handleEditFromSummary}
         />
       </div>
     );
   }
 
-  if (!currentExercise) return null;
-
-  const hasLoggedSets = currentExercise.sets.length >= 1;
-
   return (
     <div className="mx-auto max-w-lg px-4 pt-6 pb-24">
-      <header className="mb-2">
-        <h1 className="text-lg font-semibold text-muted-foreground">
-          {selectedDay?.dayName ?? "Workout"}
+      <header className="mb-4">
+        <h1 className="text-lg font-semibold">
+          {isEditMode ? "Edit Session" : (selectedDay?.dayName ?? "Workout")}
         </h1>
+        {!isEditMode && (
+          <p className="text-sm text-muted-foreground">{duration}</p>
+        )}
       </header>
 
-      <ExerciseHeader
-        exerciseName={currentExercise.exercise.name}
-        muscleGroup={currentExercise.exercise.muscleGroup}
-        exerciseIndex={currentExerciseIndex}
-        totalExercises={sessionExercises.length}
-      />
+      <div className="space-y-3">
+        {sessionExercises.map((se, index) => (
+          <ExerciseAccordionCard
+            key={`${se.exercise.id}-${index}`}
+            sessionExercise={se}
+            exerciseIndex={index}
+            isExpanded={expandedExerciseIndex === index}
+            onToggle={() => handleToggleExercise(index)}
+            onLogSet={handleLogSet(index)}
+            onDeleteSet={handleDeleteSet(index)}
+            onUpdateSet={isEditMode ? handleUpdateSet(index) : undefined}
+            weightUnit={weightUnit}
+            weightIncrement={weightIncrement}
+            isEditMode={isEditMode}
+          />
+        ))}
+      </div>
 
-      <SetLogTable
-        sets={currentExercise.sets}
-        lastSessionSets={currentExercise.lastSessionSets}
-        targetSets={currentExercise.targetSets}
-        weightUnit={weightUnit}
-        weightIncrement={weightIncrement}
-        onLogSet={handleLogSet}
-        onDeleteSet={handleDeleteSet}
-      />
+      <div className="mt-4">
+        <Button
+          variant="outline"
+          className="w-full"
+          onClick={() => setAddSheetOpen(true)}
+        >
+          <PlusIcon className="mr-2 h-4 w-4" />
+          Add Exercise
+        </Button>
+      </div>
 
-      {hasLoggedSets && (
-        <div className="mt-6">
+      {hasAnySets && (
+        <div className="mt-4">
           <Button
             className="h-14 w-full text-lg"
-            onClick={handleNextExercise}
+            onClick={handleFinishWorkout}
           >
-            {isLastExercise ? "Finish Workout" : "Next Exercise"}
+            {isEditMode ? "Save Changes" : "Finish Workout"}
           </Button>
         </div>
       )}
+
+      <AddExerciseSheet
+        open={addSheetOpen}
+        onOpenChange={setAddSheetOpen}
+        onAddExercises={handleAddExercises}
+        existingExerciseIds={existingExerciseIds}
+        dayExercises={dayExercises}
+      />
     </div>
   );
 }

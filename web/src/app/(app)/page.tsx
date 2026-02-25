@@ -116,7 +116,7 @@ export default function HomePage() {
             <Link href="/workout">
               <Button className="h-14 w-full text-lg" size="lg">
                 {suggestedDay
-                  ? `Start ${suggestedDay.dayName}`
+                  ? `Start Session ${suggestedDay.dayNumber}`
                   : "Start Workout"}
               </Button>
             </Link>

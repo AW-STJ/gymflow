@@ -209,7 +209,11 @@ export async function getTrainingDayById(
 export async function searchExercises(query: string): Promise<Exercise[]> {
   const lowerQuery = query.toLowerCase();
   return db.exercises
-    .filter((e) => e.name.toLowerCase().includes(lowerQuery))
+    .filter(
+      (e) =>
+        e.name.toLowerCase().includes(lowerQuery) ||
+        e.muscleGroup.toLowerCase().includes(lowerQuery)
+    )
     .toArray();
 }
 
@@ -257,4 +261,43 @@ export async function getSessionWithDetails(sessionId: number): Promise<{
   }
 
   return { session, dayName, exercises };
+}
+
+export async function updateWorkoutSet(
+  setId: number,
+  changes: { weightKg?: number; reps?: number }
+): Promise<void> {
+  await db.sets.update(setId, changes);
+  await addToSyncQueue({
+    operationType: "UPDATE",
+    entityType: "set",
+    entityId: setId,
+    payload: JSON.stringify({ id: setId, ...changes }),
+  });
+}
+
+export async function getSessionExercisesForEdit(
+  sessionId: number,
+  programId: number
+): Promise<SessionExercise[]> {
+  const sets = await getSetsForSession(sessionId);
+  const exerciseIds = [...new Set(sets.map((s) => s.exerciseId))];
+
+  const exercises: SessionExercise[] = [];
+  for (const exerciseId of exerciseIds) {
+    const exercise = await db.exercises.get(exerciseId);
+    if (!exercise) continue;
+
+    const exerciseSets = sets.filter((s) => s.exerciseId === exerciseId);
+    const lastSets = await getLastSessionSets(exerciseId, programId);
+
+    exercises.push({
+      exercise,
+      targetSets: exerciseSets.length,
+      sets: exerciseSets,
+      lastSessionSets: lastSets,
+    });
+  }
+
+  return exercises;
 }

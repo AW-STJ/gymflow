@@ -16,7 +16,11 @@ interface WorkoutState {
   selectedDay: TrainingDay | null;
   sessionExercises: SessionExercise[];
   selectedExerciseIds: number[];
-  currentExerciseIndex: number;
+  expandedExerciseIndex: number | null;
+
+  // Edit mode (history editing)
+  isEditMode: boolean;
+  editingSessionId: number | null;
 
   // Sync
   syncStatus: SyncStatus;
@@ -27,10 +31,21 @@ interface WorkoutState {
   setSessionExercises: (exercises: SessionExercise[]) => void;
   setSelectedExerciseIds: (ids: number[]) => void;
   toggleExerciseId: (id: number) => void;
-  setCurrentExerciseIndex: (index: number) => void;
+  setExpandedExerciseIndex: (index: number | null) => void;
   addSetToExercise: (exerciseIndex: number, set: WorkoutSet) => void;
   removeSetFromExercise: (exerciseIndex: number, setId: number) => void;
+  updateSetInExercise: (
+    exerciseIndex: number,
+    setId: number,
+    changes: { weightKg?: number; reps?: number }
+  ) => void;
   setLastSessionSets: (exerciseIndex: number, sets: WorkoutSet[]) => void;
+  addExerciseToSession: (se: SessionExercise) => void;
+  setEditMode: (
+    sessionId: number,
+    session: WorkoutSession,
+    exercises: SessionExercise[]
+  ) => void;
   setSyncStatus: (status: SyncStatus) => void;
   reset: () => void;
 }
@@ -42,7 +57,9 @@ export const useWorkoutStore = create<WorkoutState>()(
       selectedDay: null,
       sessionExercises: [],
       selectedExerciseIds: [],
-      currentExerciseIndex: 0,
+      expandedExerciseIndex: null,
+      isEditMode: false,
+      editingSessionId: null,
       syncStatus: "synced" as SyncStatus,
 
       setActiveSession: (session) => set({ activeSession: session }),
@@ -58,8 +75,8 @@ export const useWorkoutStore = create<WorkoutState>()(
           set({ selectedExerciseIds: [...current, id] });
         }
       },
-      setCurrentExerciseIndex: (index) =>
-        set({ currentExerciseIndex: index }),
+      setExpandedExerciseIndex: (index) =>
+        set({ expandedExerciseIndex: index }),
       addSetToExercise: (exerciseIndex, workoutSet) => {
         const exercises = [...get().sessionExercises];
         if (exercises[exerciseIndex]) {
@@ -80,6 +97,18 @@ export const useWorkoutStore = create<WorkoutState>()(
           set({ sessionExercises: exercises });
         }
       },
+      updateSetInExercise: (exerciseIndex, setId, changes) => {
+        const exercises = [...get().sessionExercises];
+        if (exercises[exerciseIndex]) {
+          exercises[exerciseIndex] = {
+            ...exercises[exerciseIndex],
+            sets: exercises[exerciseIndex].sets.map((s) =>
+              s.id === setId ? { ...s, ...changes } : s
+            ),
+          };
+          set({ sessionExercises: exercises });
+        }
+      },
       setLastSessionSets: (exerciseIndex, sets) => {
         const exercises = [...get().sessionExercises];
         if (exercises[exerciseIndex]) {
@@ -90,6 +119,21 @@ export const useWorkoutStore = create<WorkoutState>()(
           set({ sessionExercises: exercises });
         }
       },
+      addExerciseToSession: (se) => {
+        const exercises = [...get().sessionExercises, se];
+        set({
+          sessionExercises: exercises,
+          expandedExerciseIndex: exercises.length - 1,
+        });
+      },
+      setEditMode: (sessionId, session, exercises) =>
+        set({
+          isEditMode: true,
+          editingSessionId: sessionId,
+          activeSession: session,
+          sessionExercises: exercises,
+          expandedExerciseIndex: 0,
+        }),
       setSyncStatus: (status) => set({ syncStatus: status }),
       reset: () =>
         set({
@@ -97,11 +141,22 @@ export const useWorkoutStore = create<WorkoutState>()(
           selectedDay: null,
           sessionExercises: [],
           selectedExerciseIds: [],
-          currentExerciseIndex: 0,
+          expandedExerciseIndex: null,
+          isEditMode: false,
+          editingSessionId: null,
         }),
     }),
     {
       name: "gym-app-workout",
+      partialize: (state) => ({
+        activeSession: state.activeSession,
+        selectedDay: state.selectedDay,
+        sessionExercises: state.sessionExercises,
+        selectedExerciseIds: state.selectedExerciseIds,
+        syncStatus: state.syncStatus,
+        isEditMode: state.isEditMode,
+        editingSessionId: state.editingSessionId,
+      }),
     }
   )
 );

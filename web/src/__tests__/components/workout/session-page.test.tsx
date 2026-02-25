@@ -9,6 +9,8 @@ const {
   mockSaveWorkoutSet,
   mockCompleteWorkoutSession,
   mockDeleteWorkoutSet,
+  mockUpdateWorkoutSet,
+  mockGetExercisesForDay,
 } = vi.hoisted(() => ({
   mockRouterPush: vi.fn(),
   mockRouterReplace: vi.fn(),
@@ -16,6 +18,8 @@ const {
   mockSaveWorkoutSet: vi.fn(),
   mockCompleteWorkoutSession: vi.fn(),
   mockDeleteWorkoutSet: vi.fn(),
+  mockUpdateWorkoutSet: vi.fn(),
+  mockGetExercisesForDay: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -31,6 +35,8 @@ vi.mock("@/lib/db/queries", () => ({
   completeWorkoutSession: (...args: unknown[]) =>
     mockCompleteWorkoutSession(...args),
   deleteWorkoutSet: (...args: unknown[]) => mockDeleteWorkoutSet(...args),
+  updateWorkoutSet: (...args: unknown[]) => mockUpdateWorkoutSet(...args),
+  getExercisesForDay: (...args: unknown[]) => mockGetExercisesForDay(...args),
 }));
 
 vi.mock("@/lib/sync/session-sync", () => ({
@@ -100,7 +106,9 @@ function setUpStore() {
       dayOrder: 1,
     },
     sessionExercises: makeExercises(),
-    currentExerciseIndex: 0,
+    expandedExerciseIndex: 0,
+    isEditMode: false,
+    editingSessionId: null,
   });
 }
 
@@ -119,13 +127,17 @@ describe("SessionPage", () => {
     }));
     mockCompleteWorkoutSession.mockResolvedValue(undefined);
     mockDeleteWorkoutSet.mockResolvedValue(undefined);
+    mockUpdateWorkoutSet.mockResolvedValue(undefined);
+    mockGetExercisesForDay.mockResolvedValue([]);
 
     useWorkoutStore.setState({
       activeSession: null,
       selectedDay: null,
       sessionExercises: [],
       selectedExerciseIds: [],
-      currentExerciseIndex: 0,
+      expandedExerciseIndex: null,
+      isEditMode: false,
+      editingSessionId: null,
       syncStatus: "synced",
     });
   });
@@ -135,26 +147,39 @@ describe("SessionPage", () => {
     expect(mockRouterReplace).toHaveBeenCalledWith("/workout");
   });
 
-  it("shows exercise header with name", () => {
+  it("shows all exercises as accordion cards", () => {
     setUpStore();
     render(<SessionPage />);
 
     expect(screen.getByText("Bench Press")).toBeInTheDocument();
-    expect(screen.getByText("Chest")).toBeInTheDocument();
-    expect(screen.getByText("1/2")).toBeInTheDocument();
+    expect(screen.getByText("Rows")).toBeInTheDocument();
   });
 
-  it("shows set log table with active input row", () => {
+  it("first exercise expanded by default shows SetLogTable controls", () => {
     setUpStore();
     render(<SessionPage />);
 
-    // Should have log button for active row
+    // First exercise should be expanded with log controls
     expect(screen.getByLabelText("Log set")).toBeInTheDocument();
     expect(screen.getByLabelText("Weight value")).toBeInTheDocument();
     expect(screen.getByLabelText("Reps value")).toBeInTheDocument();
   });
 
-  it("Log set saves and shows in table", async () => {
+  it("clicking second exercise expands it, collapses first", async () => {
+    const user = userEvent.setup();
+    setUpStore();
+    render(<SessionPage />);
+
+    // Click second exercise trigger
+    const secondTrigger = screen.getByTestId("accordion-trigger-1");
+    await user.click(secondTrigger);
+
+    // The expanded index should now be 1
+    const state = useWorkoutStore.getState();
+    expect(state.expandedExerciseIndex).toBe(1);
+  });
+
+  it("logging a set saves to DB", async () => {
     const user = userEvent.setup();
     setUpStore();
     render(<SessionPage />);
@@ -166,54 +191,28 @@ describe("SessionPage", () => {
     });
   });
 
-  it("shows Next Exercise button after logging a set", async () => {
+  it("Finish Workout button appears when >= 1 set logged", async () => {
     const user = userEvent.setup();
     setUpStore();
     render(<SessionPage />);
 
-    // No Next Exercise button before logging
-    expect(screen.queryByText("Next Exercise")).not.toBeInTheDocument();
+    // No Finish Workout button before logging
+    expect(screen.queryByText("Finish Workout")).not.toBeInTheDocument();
 
     await user.click(screen.getByLabelText("Log set"));
 
     await waitFor(() => {
-      expect(screen.getByText("Next Exercise")).toBeInTheDocument();
+      expect(screen.getByText("Finish Workout")).toBeInTheDocument();
     });
   });
 
-  it("Next Exercise advances to second exercise", async () => {
+  it("Finish Workout shows summary", async () => {
     const user = userEvent.setup();
     setUpStore();
     render(<SessionPage />);
 
-    // Log a set
     await user.click(screen.getByLabelText("Log set"));
 
-    await waitFor(() => {
-      expect(screen.getByText("Next Exercise")).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByText("Next Exercise"));
-
-    expect(screen.getByText("Rows")).toBeInTheDocument();
-    expect(screen.getByText("Back")).toBeInTheDocument();
-    expect(screen.getByText("2/2")).toBeInTheDocument();
-  });
-
-  it("Finish Workout shows summary after last exercise", async () => {
-    const user = userEvent.setup();
-    setUpStore();
-    render(<SessionPage />);
-
-    // Log a set for first exercise
-    await user.click(screen.getByLabelText("Log set"));
-    await waitFor(() => {
-      expect(screen.getByText("Next Exercise")).toBeInTheDocument();
-    });
-    await user.click(screen.getByText("Next Exercise"));
-
-    // Log a set for second exercise
-    await user.click(screen.getByLabelText("Log set"));
     await waitFor(() => {
       expect(screen.getByText("Finish Workout")).toBeInTheDocument();
     });
@@ -228,17 +227,8 @@ describe("SessionPage", () => {
     setUpStore();
     render(<SessionPage />);
 
-    // Log a set to enable navigation
     await user.click(screen.getByLabelText("Log set"));
-    await waitFor(() => {
-      expect(screen.getByText("Next Exercise")).toBeInTheDocument();
-    });
 
-    // Go to second exercise
-    await user.click(screen.getByText("Next Exercise"));
-
-    // Log a set for second exercise
-    await user.click(screen.getByLabelText("Log set"));
     await waitFor(() => {
       expect(screen.getByText("Finish Workout")).toBeInTheDocument();
     });
@@ -254,7 +244,61 @@ describe("SessionPage", () => {
     });
   });
 
-  it("delete set removes from list", async () => {
+  it("tapping exercise in summary returns to hub expanded", async () => {
+    const user = userEvent.setup();
+    setUpStore();
+    render(<SessionPage />);
+
+    // Log a set
+    await user.click(screen.getByLabelText("Log set"));
+    await waitFor(() => {
+      expect(screen.getByText("Finish Workout")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByText("Finish Workout"));
+    expect(screen.getByText("Workout Complete")).toBeInTheDocument();
+
+    // Click on the Bench Press summary card to go back
+    const benchCard = screen.getByText("Bench Press");
+    await user.click(benchCard);
+
+    // Should be back to hub, not summary
+    expect(screen.queryByText("Workout Complete")).not.toBeInTheDocument();
+    // Expanded exercise should be set
+    const state = useWorkoutStore.getState();
+    expect(state.expandedExerciseIndex).toBe(0);
+  });
+
+  it("summary screen shows Log More Exercises button", async () => {
+    const user = userEvent.setup();
+    setUpStore();
+    render(<SessionPage />);
+
+    await user.click(screen.getByLabelText("Log set"));
+    await waitFor(() => {
+      expect(screen.getByText("Finish Workout")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByText("Finish Workout"));
+    expect(screen.getByText("Workout Complete")).toBeInTheDocument();
+
+    expect(screen.getByText("Log More Exercises")).toBeInTheDocument();
+
+    await user.click(screen.getByText("Log More Exercises"));
+
+    // Should go back to hub (not navigate away)
+    expect(screen.queryByText("Workout Complete")).not.toBeInTheDocument();
+    expect(screen.getByText("Bench Press")).toBeInTheDocument();
+  });
+
+  it("Add Exercise button is visible", () => {
+    setUpStore();
+    render(<SessionPage />);
+
+    expect(screen.getByText("Add Exercise")).toBeInTheDocument();
+  });
+
+  it("delete set in expanded exercise", async () => {
     const user = userEvent.setup();
     setUpStore();
     render(<SessionPage />);
@@ -262,13 +306,21 @@ describe("SessionPage", () => {
     await user.click(screen.getByLabelText("Log set"));
 
     await waitFor(() => {
-      expect(screen.getByLabelText("Delete set 1")).toBeInTheDocument();
+      expect(screen.getByLabelText("Delete set W")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByLabelText("Delete set 1"));
+    await user.click(screen.getByLabelText("Delete set W"));
 
     await waitFor(() => {
       expect(mockDeleteWorkoutSet).toHaveBeenCalledWith(1);
     });
+  });
+
+  it("shows set progress badge on accordion cards", () => {
+    setUpStore();
+    render(<SessionPage />);
+
+    const badges = screen.getAllByText("0/2 sets");
+    expect(badges).toHaveLength(2);
   });
 });

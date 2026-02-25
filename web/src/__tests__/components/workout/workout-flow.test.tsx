@@ -118,7 +118,7 @@ describe("WorkoutPage", () => {
       selectedDay: null,
       sessionExercises: [],
       selectedExerciseIds: [],
-      currentExerciseIndex: 0,
+      expandedExerciseIndex: null,
       syncStatus: "synced",
     });
 

@@ -9,6 +9,8 @@ interface SessionSummaryProps {
   weightUnit: WeightUnit;
   duration: string;
   onDone: () => void;
+  onLogMore?: () => void;
+  onEditExercise?: (exerciseIndex: number) => void;
 }
 
 function formatWeight(kg: number, unit: WeightUnit): string {
@@ -23,11 +25,13 @@ export function SessionSummary({
   weightUnit,
   duration,
   onDone,
+  onLogMore,
+  onEditExercise,
 }: SessionSummaryProps) {
   let totalVolume = 0;
   let totalSets = 0;
 
-  const exerciseSummaries = sessionExercises.map((se) => {
+  const exerciseSummaries = sessionExercises.map((se, index) => {
     const volume = se.sets.reduce(
       (sum, s) => sum + s.weightKg * s.reps,
       0
@@ -38,6 +42,7 @@ export function SessionSummary({
       name: se.exercise.name,
       setCount: se.sets.length,
       volume,
+      index,
     };
   });
 
@@ -49,7 +54,11 @@ export function SessionSummary({
       </header>
 
       {exerciseSummaries.map((ex) => (
-        <Card key={ex.name}>
+        <Card
+          key={ex.name}
+          className={onEditExercise ? "cursor-pointer active:bg-accent/50" : ""}
+          onClick={() => onEditExercise?.(ex.index)}
+        >
           <CardHeader className="pb-2">
             <CardTitle className="text-base">{ex.name}</CardTitle>
           </CardHeader>
@@ -71,9 +80,20 @@ export function SessionSummary({
         </CardContent>
       </Card>
 
-      <Button className="h-14 w-full text-lg" onClick={onDone}>
-        Done
-      </Button>
+      <div className="space-y-3">
+        {onLogMore && (
+          <Button
+            variant="outline"
+            className="h-14 w-full text-lg"
+            onClick={onLogMore}
+          >
+            Log More Exercises
+          </Button>
+        )}
+        <Button className="h-14 w-full text-lg" onClick={onDone}>
+          Done
+        </Button>
+      </div>
     </div>
   );
 }
