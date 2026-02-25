@@ -7,11 +7,22 @@ const {
   mockGetTrainingDayById,
   mockGetSetsForSession,
   mockGetExerciseById,
+  mockRouterPush,
+  mockGetSessionExercisesForEdit,
 } = vi.hoisted(() => ({
   mockGetCompletedSessions: vi.fn(),
   mockGetTrainingDayById: vi.fn(),
   mockGetSetsForSession: vi.fn(),
   mockGetExerciseById: vi.fn(),
+  mockRouterPush: vi.fn(),
+  mockGetSessionExercisesForEdit: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: mockRouterPush,
+    replace: vi.fn(),
+  }),
 }));
 
 vi.mock("@/lib/db/queries", () => ({
@@ -20,6 +31,7 @@ vi.mock("@/lib/db/queries", () => ({
   getTrainingDayById: (...args: unknown[]) => mockGetTrainingDayById(...args),
   getSetsForSession: (...args: unknown[]) => mockGetSetsForSession(...args),
   getExerciseById: (...args: unknown[]) => mockGetExerciseById(...args),
+  getSessionExercisesForEdit: (...args: unknown[]) => mockGetSessionExercisesForEdit(...args),
 }));
 
 vi.mock("dexie-react-hooks", () => ({

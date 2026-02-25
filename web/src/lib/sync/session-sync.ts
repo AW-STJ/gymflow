@@ -83,12 +83,7 @@ export async function syncAllUnsyncedSessions(
 
       exercises.push({
         exercise,
-        programExercise: {
-          trainingDayId: session.trainingDayId,
-          exerciseId,
-          targetSets: exerciseSets.length,
-          exerciseOrder: 0,
-        },
+        targetSets: exerciseSets.length,
         sets: exerciseSets,
         lastSessionSets: [],
       });

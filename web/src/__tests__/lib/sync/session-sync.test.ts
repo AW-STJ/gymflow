@@ -56,13 +56,7 @@ const mockExercises: SessionExercise[] = [
       isCustom: false,
       createdAt: "2026-01-01",
     },
-    programExercise: {
-      id: 1,
-      trainingDayId: 1,
-      exerciseId: 1,
-      targetSets: 3,
-      exerciseOrder: 1,
-    },
+    targetSets: 3,
     sets: [
       {
         id: 1,

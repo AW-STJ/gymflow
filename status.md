@@ -1,8 +1,8 @@
 # GymFlow — Project Status
 
-**Last Updated:** 2026-02-17
-**Current Phase:** Phase 1 — MVP Complete
-**Build Status:** Passing (145 tests, type-check clean, production build OK)
+**Last Updated:** 2026-02-18
+**Current Phase:** Phase 1 — MVP Complete + UX Redesign
+**Build Status:** Passing (140 tests, type-check clean, production build OK)
 
 ---
 
@@ -25,7 +25,6 @@
 - [x] Sign-out + session display in settings (avatar, name, email)
 
 ### Google Sheets Connection
-- [x] Test infrastructure: Vitest + @testing-library/react + jest-dom (34 tests passing)
 - [x] Sheet picker: bottom-drawer UI to browse/select a Google Spreadsheet from user's Drive
 - [x] Settings store: `connectedSheetId` + `connectedSheetName` in Zustand (persisted to localStorage)
 - [x] Dexie persistence: sheet selection persisted to IndexedDB via `userSettings` table
@@ -42,22 +41,29 @@
 - [x] Program import UI (`src/components/settings/program-import.tsx`) — multi-step bottom drawer: tab selection -> preview -> import -> done
 - [x] Import trigger in sheets-connection card: "Import Program" / "Re-import Program" button
 
-### Workout Session Flow (Day Selection + Exercise Selection)
-- [x] Dexie query helpers (`src/lib/db/queries.ts`) — getActiveProgram, getTrainingDaysForProgram, getExercisesForDay, suggestNextDay, getActiveSession, createWorkoutSession
-- [x] Workout store: persist middleware, selectedExerciseIds, workoutFlowStep, toggleExerciseId actions
+### Workout Session Flow (Redesigned — Hub-and-Spoke)
+- [x] Dexie query helpers (`src/lib/db/queries.ts`) — getActiveProgram, getTrainingDaysForProgram, getExercisesForDay, suggestNextDay, getActiveSession, createWorkoutSession, searchExercises (name + muscle group), createCustomExercise, updateWorkoutSet, getSessionExercisesForEdit
+- [x] Workout store: persist middleware with partialize, expandedExerciseIndex (accordion), isEditMode, editingSessionId, addExerciseToSession, updateSetInExercise, setEditMode actions
 - [x] Day selector component with "Suggested" highlight + "Other Days" section
-- [x] Exercise selector component: grouped by muscle group, pick 2, selection counter, Continue button
+- [x] Exercise selector: grouped by muscle group, no selection limit, custom exercise search/create, selection counter
 - [x] No-program prompt + resume prompt components
-- [x] Workout page (`/workout`) — full flow: loading -> no-program -> resume -> day select -> exercise select
-- [x] Session page (`/workout/session`) — full workout flow with set entry, navigation, summary
+- [x] Home page: date-centric hero, suggested day "Start [DAY NAME]" button, conditional resume/no-program
+- [x] Workout page (`/workout`) — auto-picks suggested day, skips day selector, "Change" button opens Sheet dialog, auto-expands first exercise
+- [x] Session page (`/workout/session`) — **hub-and-spoke accordion**: all exercises visible as collapsible cards, free navigation between exercises, "Add Exercise" mid-session via bottom sheet, "Finish Workout" shows summary when any set logged
+- [x] ExerciseAccordionCard component — collapsible card with exercise name, muscle group, set progress badge, inline SetLogTable
+- [x] AddExerciseSheet component — bottom sheet wrapping ExerciseSelector for mid-session exercise adding
+- [x] SessionSummary — tappable exercise cards to jump back to hub with that exercise expanded
+- [x] History editing — Edit button in session detail, loads session into edit mode, navigates to session page
+- [x] SetLogTable edit mode — tappable logged sets to edit weight/reps in-place
 
-### Set Entry + Data Persistence + Session Completion
+### Set Logging + Data Persistence
 - [x] Dexie query helpers: getLastSessionSets, saveWorkoutSet, completeWorkoutSession, deleteWorkoutSet
 - [x] Workout store: addSetToExercise, removeSetFromExercise, setLastSessionSets actions
-- [x] Set entry component — weight +/- with configurable increment, reps +/- with quick buttons, Log Set button
-- [x] Exercise header, set list, session summary components
+- [x] SetLogTable component — unified table with LAST SESSION / THIS SESSION columns, inline +/- controls, log checkmark, delete button, "Add Set" row
+- [x] Exercise header (exercise name, muscle group, progress badge)
+- [x] Session summary component
 - [x] Weight unit support: stored as kg, display converts to lbs when configured
-- [x] Pre-fill logic: defaults from last session's corresponding set number
+- [x] Pre-fill logic: from last logged set in current session, then lastSessionSets[0], then 0/10
 
 ### Google Sheets Sync
 - [x] Sheets client additions: `appendToSheet` (values.append), `createSheetTab` (batchUpdate addSheet)
@@ -81,7 +87,7 @@
 
 ### Infrastructure
 - [x] Dexie DB schema: programs, trainingDays, exercises, programExercises, workoutSessions, sets, syncQueue, userSettings
-- [x] TypeScript types: Program, TrainingDay, Exercise, ProgramExercise, WorkoutSession, WorkoutSet, SyncQueueItem, SessionExercise, SyncStatus
+- [x] TypeScript types: Program, TrainingDay, Exercise, ProgramExercise, WorkoutSession, WorkoutSet, SyncQueueItem, SessionExercise (with `targetSets`, optional `programExercise`), SyncStatus
 - [x] Workout Zustand store: persist middleware, activeSession, selectedDay, sessionExercises, syncStatus
 - [x] Settings Zustand store: weightUnit, weightIncrement, autoSync, sheet connection, programImported
 - [x] Sheets API helpers: listSpreadsheets, readSheetData, batchUpdateSheet, appendToSheet, createSheetTab, listSheetTabs
@@ -97,6 +103,8 @@
 
 ## Post-MVP Backlog
 
+- [ ] **Centralised exercise library** — exercises stored in a shared source (e.g. Sheets tab or remote DB) so any user can access the full catalogue
+- [ ] **Exercise normalisation** — identify main/canonical exercises (which may be called different names) and their variants, to deduplicate and improve search/tracking
 - [ ] Offline support — service worker caches API responses, queue processes when back online
 - [ ] Progress charts (Recharts) — volume over time, weight progression per exercise
 - [ ] Program management — create/edit programs directly in-app
@@ -142,11 +150,11 @@
     │   ├── proxy.ts            # Route protection (Next.js 16)
     │   ├── app/
     │   │   ├── (app)/          # Authenticated pages with bottom nav
-    │   │   │   ├── page.tsx            # Home page
+    │   │   │   ├── page.tsx            # Home page (date hero, start workout)
     │   │   │   ├── layout.tsx          # Bottom nav layout
     │   │   │   ├── workout/
-    │   │   │   │   ├── page.tsx          # Day + exercise selection flow
-    │   │   │   │   └── session/page.tsx  # Active workout session
+    │   │   │   │   ├── page.tsx          # Auto-day + exercise selection
+    │   │   │   │   └── session/page.tsx  # Active workout (SetLogTable)
     │   │   │   ├── history/page.tsx    # Workout history (client component)
     │   │   │   └── settings/
     │   │   │       ├── page.tsx        # Settings (server component)
@@ -161,7 +169,7 @@
     │   │   ├── layout.tsx              # Root layout
     │   │   ├── globals.css             # Tailwind + shadcn theme
     │   │   └── sw.ts                   # Service worker
-    │   ├── __tests__/                  # 145 passing tests
+    │   ├── __tests__/                  # 140 passing tests
     │   │   ├── setup.ts
     │   │   ├── stores/settings-store.test.ts
     │   │   ├── lib/
@@ -171,7 +179,7 @@
     │   │   └── components/
     │   │       ├── sheets-status-card.test.tsx
     │   │       ├── settings/{sheet-picker,sheets-connection,program-import,preferences}.test.tsx
-    │   │       └── workout/{workout-flow,set-entry,session-page,history}.test.tsx
+    │   │       └── workout/{workout-flow,session-page,history}.test.tsx
     │   ├── components/
     │   │   ├── ui/                     # shadcn/ui primitives (do not edit)
     │   │   ├── settings/
@@ -182,13 +190,14 @@
     │   │   │   └── preferences.tsx       # Unit/increment/auto-sync controls
     │   │   ├── workout/
     │   │   │   ├── day-selector.tsx
-    │   │   │   ├── exercise-selector.tsx
-    │   │   │   ├── exercise-header.tsx
-    │   │   │   ├── set-entry.tsx
-    │   │   │   ├── set-list.tsx
-    │   │   │   ├── session-summary.tsx
-    │   │   │   ├── history-list.tsx      # Session cards with expand
-    │   │   │   ├── session-detail.tsx    # Inline set detail view
+    │   │   │   ├── exercise-selector.tsx  # No limit, custom exercise search/create
+    │   │   │   ├── exercise-header.tsx    # Name, muscle group, progress badge (legacy)
+    │   │   │   ├── exercise-accordion-card.tsx  # Collapsible card for hub layout
+    │   │   │   ├── add-exercise-sheet.tsx  # Bottom sheet for mid-session exercise adding
+    │   │   │   ├── set-log-table.tsx      # Side-by-side last/current session table (+ edit mode)
+    │   │   │   ├── session-summary.tsx    # Summary with tappable exercise cards
+    │   │   │   ├── history-list.tsx      # Session cards with expand + edit navigation
+    │   │   │   ├── session-detail.tsx    # Inline set detail view + edit button
     │   │   │   ├── resume-prompt.tsx
     │   │   │   └── no-program-prompt.tsx
     │   │   ├── sheets-status-card.tsx    # Sync status icons
@@ -197,7 +206,7 @@
     │   ├── lib/
     │   │   ├── db/
     │   │   │   ├── index.ts            # Dexie schema (8 tables)
-    │   │   │   └── queries.ts          # Dexie query helpers (workout + history)
+    │   │   │   └── queries.ts          # Dexie query helpers (workout + history + search)
     │   │   ├── sheets/
     │   │   │   ├── client.ts          # Google Sheets/Drive API helpers (+ append, createTab)
     │   │   │   ├── persist.ts         # Sheet selection persistence

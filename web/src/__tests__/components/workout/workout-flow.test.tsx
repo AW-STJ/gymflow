@@ -9,6 +9,8 @@ const {
   mockGetExercisesForDay,
   mockSuggestNextDay,
   mockCreateWorkoutSession,
+  mockSearchExercises,
+  mockCreateCustomExercise,
   mockRouterPush,
   mockRouterReplace,
 } = vi.hoisted(() => ({
@@ -18,6 +20,8 @@ const {
   mockGetExercisesForDay: vi.fn(),
   mockSuggestNextDay: vi.fn(),
   mockCreateWorkoutSession: vi.fn(),
+  mockSearchExercises: vi.fn(),
+  mockCreateCustomExercise: vi.fn(),
   mockRouterPush: vi.fn(),
   mockRouterReplace: vi.fn(),
 }));
@@ -57,6 +61,9 @@ vi.mock("@/lib/db/queries", () => ({
   suggestNextDay: (...args: unknown[]) => mockSuggestNextDay(...args),
   createWorkoutSession: (...args: unknown[]) =>
     mockCreateWorkoutSession(...args),
+  searchExercises: (...args: unknown[]) => mockSearchExercises(...args),
+  createCustomExercise: (...args: unknown[]) =>
+    mockCreateCustomExercise(...args),
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -111,8 +118,7 @@ describe("WorkoutPage", () => {
       selectedDay: null,
       sessionExercises: [],
       selectedExerciseIds: [],
-      currentExerciseIndex: 0,
-      workoutFlowStep: "day",
+      expandedExerciseIndex: null,
       syncStatus: "synced",
     });
 
@@ -122,6 +128,8 @@ describe("WorkoutPage", () => {
     mockGetTrainingDaysForProgram.mockReturnValue([]);
     mockGetExercisesForDay.mockReturnValue([]);
     mockSuggestNextDay.mockReturnValue(null);
+    mockSearchExercises.mockResolvedValue([]);
+    mockCreateCustomExercise.mockResolvedValue({ id: 200, name: "Custom Ex", muscleGroup: "Custom", isCustom: true, createdAt: "" });
   });
 
   it("shows NoProgramPrompt when no active program", () => {
@@ -152,56 +160,35 @@ describe("WorkoutPage", () => {
     expect(screen.getByText("Discard Session")).toBeInTheDocument();
   });
 
-  it("shows day selector with training days", () => {
+  it("auto-picks suggested day and shows exercises", () => {
     mockGetActiveProgram.mockReturnValue({ id: 1, name: "Test", isActive: true });
     mockGetTrainingDaysForProgram.mockReturnValue(mockDays);
     mockSuggestNextDay.mockReturnValue(mockDays[0]);
-
-    render(<WorkoutPage />);
-
-    expect(screen.getByText("DAY 1")).toBeInTheDocument();
-    expect(screen.getByText("DAY 2")).toBeInTheDocument();
-    expect(
-      screen.getByText("Suggested based on your last workout")
-    ).toBeInTheDocument();
-  });
-
-  it("shows exercise selector after selecting a day", async () => {
-    const user = userEvent.setup();
-    mockGetActiveProgram.mockReturnValue({ id: 1, name: "Test", isActive: true });
-    mockGetTrainingDaysForProgram.mockReturnValue(mockDays);
-    mockSuggestNextDay.mockReturnValue(null);
     mockGetExercisesForDay.mockReturnValue(mockExercises);
 
     render(<WorkoutPage />);
 
-    await user.click(screen.getByText("DAY 1"));
-
+    // Should auto-pick DAY 1 and show exercises immediately
+    expect(screen.getByText("DAY 1")).toBeInTheDocument();
     expect(screen.getByText("Bench Press")).toBeInTheDocument();
     expect(screen.getByText("Rows")).toBeInTheDocument();
     expect(screen.getByText("Curls")).toBeInTheDocument();
-    expect(screen.getByText("Selected: 0/2")).toBeInTheDocument();
+    expect(screen.getByText("Selected: 0 exercises")).toBeInTheDocument();
   });
 
-  it("Continue button disabled until 2 exercises selected", async () => {
+  it("Continue button enabled with 1+ exercises selected", async () => {
     const user = userEvent.setup();
     mockGetActiveProgram.mockReturnValue({ id: 1, name: "Test", isActive: true });
     mockGetTrainingDaysForProgram.mockReturnValue(mockDays);
-    mockSuggestNextDay.mockReturnValue(null);
+    mockSuggestNextDay.mockReturnValue(mockDays[0]);
     mockGetExercisesForDay.mockReturnValue(mockExercises);
 
     render(<WorkoutPage />);
-
-    await user.click(screen.getByText("DAY 1"));
 
     expect(screen.getByText("Continue")).toBeDisabled();
 
     await user.click(screen.getByText("Bench Press"));
-    expect(screen.getByText("Selected: 1/2")).toBeInTheDocument();
-    expect(screen.getByText("Continue")).toBeDisabled();
-
-    await user.click(screen.getByText("Rows"));
-    expect(screen.getByText("Selected: 2/2")).toBeInTheDocument();
+    expect(screen.getByText("Selected: 1 exercise")).toBeInTheDocument();
     expect(screen.getByText("Continue")).not.toBeDisabled();
   });
 
@@ -209,7 +196,7 @@ describe("WorkoutPage", () => {
     const user = userEvent.setup();
     mockGetActiveProgram.mockReturnValue({ id: 1, name: "Test", isActive: true });
     mockGetTrainingDaysForProgram.mockReturnValue(mockDays);
-    mockSuggestNextDay.mockReturnValue(null);
+    mockSuggestNextDay.mockReturnValue(mockDays[0]);
     mockGetExercisesForDay.mockReturnValue(mockExercises);
     mockCreateWorkoutSession.mockResolvedValue({
       id: 5,
@@ -220,7 +207,6 @@ describe("WorkoutPage", () => {
 
     render(<WorkoutPage />);
 
-    await user.click(screen.getByText("DAY 1"));
     await user.click(screen.getByText("Bench Press"));
     await user.click(screen.getByText("Rows"));
     await user.click(screen.getByText("Continue"));
@@ -233,23 +219,20 @@ describe("WorkoutPage", () => {
     const state = useWorkoutStore.getState();
     expect(state.activeSession).toBeDefined();
     expect(state.sessionExercises).toHaveLength(2);
+    // Verify targetSets is set on SessionExercise
+    expect(state.sessionExercises[0].targetSets).toBe(3);
+    expect(state.sessionExercises[1].targetSets).toBe(4);
   });
 
-  it("Back button returns to day selection", async () => {
-    const user = userEvent.setup();
+  it("shows Change button to switch day", () => {
     mockGetActiveProgram.mockReturnValue({ id: 1, name: "Test", isActive: true });
     mockGetTrainingDaysForProgram.mockReturnValue(mockDays);
-    mockSuggestNextDay.mockReturnValue(null);
+    mockSuggestNextDay.mockReturnValue(mockDays[0]);
     mockGetExercisesForDay.mockReturnValue(mockExercises);
 
     render(<WorkoutPage />);
 
-    await user.click(screen.getByText("DAY 1"));
-    expect(screen.getByText("Bench Press")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /back/i }));
-    expect(screen.getByText("DAY 1")).toBeInTheDocument();
-    expect(screen.getByText("DAY 2")).toBeInTheDocument();
+    expect(screen.getByText("Change")).toBeInTheDocument();
   });
 
   it("Resume navigates to session page", async () => {

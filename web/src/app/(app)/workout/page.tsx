@@ -1,8 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ChevronLeftIcon } from "lucide-react";
 import { useWorkoutStore } from "@/stores/workout-store";
 import {
   getActiveProgram,
@@ -17,22 +17,33 @@ import { NoProgramPrompt } from "@/components/workout/no-program-prompt";
 import { ResumePrompt } from "@/components/workout/resume-prompt";
 import { DaySelector } from "@/components/workout/day-selector";
 import { ExerciseSelector } from "@/components/workout/exercise-selector";
-import type { TrainingDay } from "@/types";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import type { TrainingDay, Exercise } from "@/types";
 
 export default function WorkoutPage() {
   const router = useRouter();
   const {
-    workoutFlowStep,
     selectedDay,
     selectedExerciseIds,
     setSelectedDay,
-    setWorkoutFlowStep,
     setActiveSession,
     setSessionExercises,
     setSelectedExerciseIds,
+    setExpandedExerciseIndex,
     toggleExerciseId,
     reset,
   } = useWorkoutStore();
+
+  const [autoPickDone, setAutoPickDone] = useState(false);
+  const [daySheetOpen, setDaySheetOpen] = useState(false);
+  const [customExercises, setCustomExercises] = useState<Exercise[]>([]);
 
   const activeProgram = useLiveQuery(() => getActiveProgram());
   const activeSession = useLiveQuery(() => getActiveSession());
@@ -53,6 +64,14 @@ export default function WorkoutPage() {
     [activeProgram?.id, trainingDays]
   );
 
+  // Auto-pick the suggested day on mount
+  useEffect(() => {
+    if (autoPickDone || !suggestedDay || selectedDay) return;
+    setSelectedDay(suggestedDay);
+    setSelectedExerciseIds([]);
+    setAutoPickDone(true);
+  }, [suggestedDay, autoPickDone, selectedDay, setSelectedDay, setSelectedExerciseIds]);
+
   const dayExercises = useLiveQuery(
     () =>
       selectedDay?.id
@@ -61,16 +80,11 @@ export default function WorkoutPage() {
     [selectedDay?.id]
   );
 
-  const handleSelectDay = (day: TrainingDay) => {
+  const handleChangeDay = (day: TrainingDay) => {
     setSelectedDay(day);
     setSelectedExerciseIds([]);
-    setWorkoutFlowStep("exercises");
-  };
-
-  const handleBack = () => {
-    setWorkoutFlowStep("day");
-    setSelectedDay(null);
-    setSelectedExerciseIds([]);
+    setCustomExercises([]);
+    setDaySheetOpen(false);
   };
 
   const handleContinue = async () => {
@@ -81,17 +95,30 @@ export default function WorkoutPage() {
       selectedDay.id
     );
 
-    const selectedExercises = dayExercises
-      .filter((de) => selectedExerciseIds.includes(de.programExercise.id!))
+    // Build SessionExercise objects from program exercises
+    const programSessionExercises = dayExercises
+      .filter((de) => selectedExerciseIds.includes(de.exercise.id!))
       .map((de) => ({
         exercise: de.exercise,
         programExercise: de.programExercise,
+        targetSets: de.programExercise.targetSets,
+        sets: [],
+        lastSessionSets: [],
+      }));
+
+    // Build SessionExercise objects from custom exercises
+    const customSessionExercises = customExercises
+      .filter((e) => selectedExerciseIds.includes(e.id!))
+      .map((exercise) => ({
+        exercise,
+        targetSets: 3,
         sets: [],
         lastSessionSets: [],
       }));
 
     setActiveSession(session);
-    setSessionExercises(selectedExercises);
+    setSessionExercises([...programSessionExercises, ...customSessionExercises]);
+    setExpandedExerciseIndex(0);
     router.push("/workout/session");
   };
 
@@ -117,9 +144,7 @@ export default function WorkoutPage() {
       <div className="mx-auto max-w-lg px-4 pt-6">
         <header className="mb-6">
           <h1 className="text-2xl font-bold">Start Workout</h1>
-          <p className="text-sm text-muted-foreground">
-            Select your training day
-          </p>
+          <p className="text-sm text-muted-foreground">Loading...</p>
         </header>
       </div>
     );
@@ -160,22 +185,35 @@ export default function WorkoutPage() {
     );
   }
 
-  // Exercise selection step
-  if (workoutFlowStep === "exercises" && selectedDay && dayExercises) {
+  // Exercise selection (auto-day already picked)
+  if (selectedDay && dayExercises) {
     return (
       <div className="mx-auto max-w-lg px-4 pt-6">
         <header className="mb-6">
-          <button
-            type="button"
-            onClick={handleBack}
-            className="mb-2 flex items-center gap-1 text-sm text-muted-foreground"
-          >
-            <ChevronLeftIcon className="h-4 w-4" />
-            Back
-          </button>
-          <h1 className="text-2xl font-bold">{selectedDay.dayName}</h1>
+          <div className="flex items-center justify-between">
+            <h1 className="text-2xl font-bold">{selectedDay.dayName}</h1>
+            <Sheet open={daySheetOpen} onOpenChange={setDaySheetOpen}>
+              <SheetTrigger asChild>
+                <Button variant="outline" size="sm">
+                  Change
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="bottom">
+                <SheetHeader>
+                  <SheetTitle>Select Training Day</SheetTitle>
+                </SheetHeader>
+                <div className="py-4">
+                  <DaySelector
+                    trainingDays={trainingDays ?? []}
+                    suggestedDayId={suggestedDay?.id ?? null}
+                    onSelectDay={handleChangeDay}
+                  />
+                </div>
+              </SheetContent>
+            </Sheet>
+          </div>
           <p className="text-sm text-muted-foreground">
-            Select 2 exercises for this gym visit
+            Select exercises for this session
           </p>
         </header>
         <ExerciseSelector
@@ -183,26 +221,20 @@ export default function WorkoutPage() {
           selectedIds={selectedExerciseIds}
           onToggle={toggleExerciseId}
           onContinue={handleContinue}
-          maxSelection={2}
+          customExercises={customExercises}
+          onCustomExercisesChange={setCustomExercises}
         />
       </div>
     );
   }
 
-  // Day selection (default)
+  // Waiting for auto-pick
   return (
     <div className="mx-auto max-w-lg px-4 pt-6">
       <header className="mb-6">
         <h1 className="text-2xl font-bold">Start Workout</h1>
-        <p className="text-sm text-muted-foreground">
-          Select your training day
-        </p>
+        <p className="text-sm text-muted-foreground">Loading...</p>
       </header>
-      <DaySelector
-        trainingDays={trainingDays ?? []}
-        suggestedDayId={suggestedDay?.id ?? null}
-        onSelectDay={handleSelectDay}
-      />
     </div>
   );
 }

@@ -58,6 +58,7 @@ export interface WorkoutSet {
   setNumber: number;
   weightKg: number;
   reps: number;
+  isWarmup?: boolean;
   equipmentVariation?: string;
   rpe?: number;
   timestamp: string;
@@ -89,7 +90,8 @@ export type WeightUnit = "kg" | "lbs";
 
 export interface SessionExercise {
   exercise: Exercise;
-  programExercise: ProgramExercise;
+  programExercise?: ProgramExercise;
+  targetSets: number;
   sets: WorkoutSet[];
   lastSessionSets: WorkoutSet[];
 }
